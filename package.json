@@ -42,7 +42,8 @@
     "README.md",
     "CHANGELOG.md",
     "examples/own-backend",
-    "examples/payments-test.mjs"
+    "examples/payments-test.mjs",
+    "examples/receipts-test.mjs"
   ],
   "sideEffects": false,
   "publishConfig": {

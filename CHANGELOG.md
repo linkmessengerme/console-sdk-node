@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Added online receipts: `client.receipts` with `create`, `get`, `getByExternalId`,
+  `markInvoicePaid` and `cancelInvoice`, using a separate lazily minted `receipts` token.
+- `Idempotency-Key` is generated (UUID v4) when not given (`idempotencyKey` option).
+- Domain refusals are typed `ReceiptResultError` subclasses (for example
+  `RecipientNotFoundError`, `InvoiceClosedError`) with the wire `result` and the receipt.
+- `ApiError.body` keeps the raw response body of non-2xx answers.
+
 ## 0.4.0 — 2026-10-29
 
 - **Breaking:** raised the minimum supported Node.js version to 24.22.1 LTS
