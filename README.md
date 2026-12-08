@@ -196,8 +196,12 @@ read from the API are decimal **strings** (`total: "9007199254740993"`); request
 `string`, `bigint` or a safe-integer `number` (minor units). Responses never contain the
 recipient phone.
 
-`create`, `markInvoicePaid` and `cancelInvoice` always send an `Idempotency-Key` (UUID v4 unless
-you pass `idempotencyKey`; 1-128 letters, digits, `_`, `-`, `:`). The server stores the key for
+`create`, `markInvoicePaid` and `cancelInvoice` always send an `Idempotency-Key` (1-128 letters,
+digits, `_`, `-`, `:`). A random key would silently issue a duplicate receipt on a retry, so
+`create` requires either `idempotencyKey` or `externalId`; with only `externalId` the key is
+derived: `ext-` + the first 40 hex characters of SHA-256(`externalId`) (`externalIdKey()`).
+With neither it throws `ValidationError` before any request. `markInvoicePaid` and `cancelInvoice`
+default to `paid-<receiptId>` / `cancel-<receiptId>`. The server stores the key for
 `create` for 24 hours (same key and body returns the stored result; a different body, or the same
 `externalId` under another key, is `ReceiptIdempotencyConflictError`); mark-paid and cancel are
 idempotent by state, so repeating them is safe. Persist the key with your order and reuse it

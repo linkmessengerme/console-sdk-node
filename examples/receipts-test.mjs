@@ -15,7 +15,8 @@ if (key.environment !== "test") throw new Error("this example requires Test cred
 const client = ConsoleClient.fromCredentialsJSON(key);
 const externalId = required("LINK_ORDER_ID");
 try {
-  // Reuse the same idempotencyKey and an identical request after a timeout or lost response.
+  // Without idempotencyKey the key is derived from externalId, so repeating the same call
+  // after a timeout or lost response never creates a second receipt.
   const ref = await client.receipts.create({
     externalId,
     kind: ReceiptKind.Sale,

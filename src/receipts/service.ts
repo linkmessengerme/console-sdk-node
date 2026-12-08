@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { ApiError, InvalidResponseError, ValidationError } from "../errors";
-import { isValidIdempotencyKey, newIdempotencyKey } from "../internal/idempotency";
+import { isValidIdempotencyKey } from "../internal/idempotency";
 import type { HttpTransport } from "../internal/transport";
 import { RECEIPT_ERROR_CLASSES, ReceiptResultError } from "./errors";
 import type {
@@ -15,12 +16,22 @@ const RESULT_RE = /^(?:CREATE_RECEIPT|MARK_INVOICE_PAID|CANCEL_INVOICE)_RESULT_C
 
 export interface ReceiptWriteOptions {
   /**
-   * Idempotency-Key (1-128 of letters, digits, `_`, `-`, `:`). Auto-generated (UUID v4)
-   * when omitted. For `create` the service stores it for 24 hours; mark-paid and cancel are
-   * idempotent by state on the server. Persist and reuse it to retry after an uncertain result.
+   * Idempotency-Key (1-128 of letters, digits, `_`, `-`, `:`). Never random: when omitted,
+   * `create` derives it from `externalId` ({@link externalIdKey}) and throws a
+   * `ValidationError` if there is neither; mark-paid and cancel use `paid-<receiptId>` /
+   * `cancel-<receiptId>`. For `create` the service stores it for 24 hours; mark-paid and cancel
+   * are idempotent by state on the server. Reuse it to retry after an uncertain result.
    */
   idempotencyKey?: string;
   signal?: AbortSignal;
+}
+
+/**
+ * The Idempotency-Key `create` derives from an external id when no key is given:
+ * `ext-` + the first 40 lowercase hex characters of SHA-256 of the UTF-8 external id.
+ */
+export function externalIdKey(externalId: string): string {
+  return `ext-${createHash("sha256").update(externalId, "utf8").digest("hex").slice(0, 40)}`;
 }
 
 export interface ReceiptReadOptions { signal?: AbortSignal }
@@ -39,6 +50,11 @@ export class ReceiptsService {
     }
     if (req.phone && req.miniappSubject) {
       throw new ValidationError("set either phone or miniappSubject, not both");
+    }
+    if (options.idempotencyKey === undefined && !req.externalId) {
+      throw new ValidationError(
+        "receipts.create needs an idempotency key or an externalId: pass options.idempotencyKey or set externalId (the key is then derived from it)",
+      );
     }
     const body: Record<string, unknown> = { kind: req.kind };
     if (req.externalId) body.external_id = req.externalId;
@@ -62,7 +78,7 @@ export class ReceiptsService {
     if (req.refReceiptId) body.ref_receipt_id = req.refReceiptId;
     if (req.dueAt !== undefined) body.due_at = timeInput(req.dueAt);
     if (req.total !== undefined) body.total = int64Input(req.total);
-    return this.write(BASE, body, "OK", options);
+    return this.write(BASE, body, "OK", options, req.externalId ? externalIdKey(req.externalId) : undefined);
   }
 
   /** Marks an invoice paid. Idempotent by state: marking a paid invoice again succeeds. */
@@ -70,14 +86,14 @@ export class ReceiptsService {
     const body: Record<string, unknown> = { ...invoiceRef(req) };
     if (req.payment) body.payment = wirePayment(req.payment);
     if (req.paidAt !== undefined) body.paid_at = timeInput(req.paidAt);
-    return this.write(`${BASE}/invoices/mark-paid`, body, "OK", options);
+    return this.write(`${BASE}/invoices/mark-paid`, body, "OK", options, `paid-${refSuffix(req)}`);
   }
 
   /** Cancels an invoice. Idempotent by state. */
   async cancelInvoice(req: CancelInvoiceRequest, options: ReceiptWriteOptions = {}): Promise<ReceiptRef> {
     const body: Record<string, unknown> = { ...invoiceRef(req) };
     if (req.reason) body.reason = req.reason;
-    return this.write(`${BASE}/invoices/cancel`, body, "OK", options);
+    return this.write(`${BASE}/invoices/cancel`, body, "OK", options, `cancel-${refSuffix(req)}`);
   }
 
   /** Reads a receipt by id. An unknown id (or another merchant's) is an `ApiError` with HTTP 404. */
@@ -97,8 +113,10 @@ export class ReceiptsService {
     return decodeReceipt(wire.receipt);
   }
 
-  private async write(path: string, body: unknown, okSuffix: string, options: ReceiptWriteOptions): Promise<ReceiptRef> {
-    const key = options.idempotencyKey === undefined ? newIdempotencyKey() : options.idempotencyKey.trim();
+  private async write(
+    path: string, body: unknown, okSuffix: string, options: ReceiptWriteOptions, defaultKey: string | undefined,
+  ): Promise<ReceiptRef> {
+    const key = options.idempotencyKey === undefined ? defaultKey ?? "" : options.idempotencyKey.trim();
     if (!key || key.length > MAX_KEY_LEN || !isValidIdempotencyKey(key)) {
       throw new ValidationError("idempotencyKey must be 1-128 characters of letters, digits, '_', '-' or ':'");
     }
@@ -137,6 +155,10 @@ function refusal(err: unknown): unknown {
     statusCode: err.statusCode, code: short, message: `receipts refusal ${wire.result}`,
     requestId: err.requestId, body: err.body, result: wire.result, receipt,
   });
+}
+
+function refSuffix(req: { receiptId?: string; externalId?: string }): string {
+  return req.receiptId ? req.receiptId : externalIdKey(req.externalId!);
 }
 
 function invoiceRef(req: { receiptId?: string; externalId?: string }): Record<string, string> {

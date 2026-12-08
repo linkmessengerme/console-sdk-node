@@ -4,7 +4,10 @@
 
 - Added online receipts: `client.receipts` with `create`, `get`, `getByExternalId`,
   `markInvoicePaid` and `cancelInvoice`, using a separate lazily minted `receipts` token.
-- `Idempotency-Key` is generated (UUID v4) when not given (`idempotencyKey` option).
+- `receipts.create` needs an `idempotencyKey` option or an `externalId`; with only `externalId`
+  the key is `ext-` + first 40 hex of SHA-256(external id) (`externalIdKey`), so a retry never
+  creates a duplicate receipt. Neither given is a local `ValidationError`. Mark-paid and cancel
+  default to `paid-<id>` / `cancel-<id>`.
 - Domain refusals are typed `ReceiptResultError` subclasses (for example
   `RecipientNotFoundError`, `InvoiceClosedError`) with the wire `result` and the receipt.
 - `ApiError.body` keeps the raw response body of non-2xx answers.

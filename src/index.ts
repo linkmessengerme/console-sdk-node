@@ -24,7 +24,7 @@ export type { SendRequest, SendResponse } from "./otp/types";
 export { PaymentsService } from "./payments/service";
 export type { PaymentOptions } from "./payments/service";
 export * from "./payments/types";
-export { ReceiptsService } from "./receipts/service";
+export { ReceiptsService, externalIdKey } from "./receipts/service";
 export type { ReceiptWriteOptions, ReceiptReadOptions } from "./receipts/service";
 export * from "./receipts/types";
 export * from "./receipts/errors";

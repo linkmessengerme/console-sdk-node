@@ -5,7 +5,7 @@ import {
   NotInvoiceError, PhoneSendNotAllowedError, ReceiptIdempotencyConflictError, ReceiptKind,
   ReceiptNotFoundError, ReceiptResultError, RecipientLimitError, RecipientNotFoundError,
   RefNotFoundError, RefundExceedsTotalError, SenderNotReadyError, MerchantNotEnabledError,
-  PaymentMethod, ValidationError,
+  PaymentMethod, ValidationError, externalIdKey,
 } from "../src/index";
 
 const PEM = generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }).toString();
@@ -53,7 +53,8 @@ describe("receipts", () => {
     expect(r.url).toBe(`${BASE}/sdk/v1/receipts`);
     expect(r.init.method).toBe("POST");
     expect(r.headers.get("Authorization")).toBe("Bearer rcpt-token");
-    expect(r.headers.get("Idempotency-Key")).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(r.headers.get("Idempotency-Key")).toBe(externalIdKey("order-1"));
+    expect(r.headers.get("Idempotency-Key")).toMatch(/^ext-[0-9a-f]{40}$/);
     expect(r.body).toEqual({
       external_id: "order-1", kind: "RECEIPT_KIND_SALE", phone: "+99365000000", delivery_fee: "100",
       lines: [{ name: "Tea", qty: 2, unit_price: "500", amount: "1000" }],
@@ -71,6 +72,41 @@ describe("receipts", () => {
     await expect(client.receipts.create(sale, { idempotencyKey: "bad key" })).rejects.toBeInstanceOf(ValidationError);
     await expect(client.receipts.create(sale, { idempotencyKey: "x".repeat(129) })).rejects.toBeInstanceOf(ValidationError);
     expect(requests).toHaveLength(1);
+  });
+
+  it("externalIdKey matches the shared cross-SDK vector", () => {
+    expect(externalIdKey("order-42")).toBe("ext-3bf8b157c4238eefe5ae4a66eca81c6b887d4dce");
+  });
+
+  it("create without a key or externalId is refused locally, naming both options", async () => {
+    const { client, requests } = setup(200, {});
+    const { externalId: _drop, ...noExt } = sale;
+    const err = await client.receipts.create(noExt).catch((e) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(err.message).toContain("idempotencyKey");
+    expect(err.message).toContain("externalId");
+    expect(requests).toHaveLength(0);
+    const ok = setup(200, { result: "CREATE_RECEIPT_RESULT_CODE_OK", receipt: REF });
+    await ok.client.receipts.create(noExt, { idempotencyKey: "k-1" });
+    expect(ok.requests[0]!.headers.get("Idempotency-Key")).toBe("k-1");
+  });
+
+  it("markInvoicePaid and cancelInvoice default to deterministic keys", async () => {
+    let s = setup(200, { result: "MARK_INVOICE_PAID_RESULT_CODE_OK", receipt: REF });
+    await s.client.receipts.markInvoicePaid({ receiptId: RECEIPT_ID });
+    expect(s.requests[0]!.headers.get("Idempotency-Key")).toBe(`paid-${RECEIPT_ID}`);
+    s = setup(200, { result: "CANCEL_INVOICE_RESULT_CODE_OK", receipt: REF });
+    await s.client.receipts.cancelInvoice({ receiptId: RECEIPT_ID });
+    expect(s.requests[0]!.headers.get("Idempotency-Key")).toBe(`cancel-${RECEIPT_ID}`);
+    s = setup(200, { result: "CANCEL_INVOICE_RESULT_CODE_OK", receipt: REF });
+    await s.client.receipts.cancelInvoice({ receiptId: RECEIPT_ID }, { idempotencyKey: "mine" });
+    expect(s.requests[0]!.headers.get("Idempotency-Key")).toBe("mine");
+  });
+
+  it("an unknown kind in a 2xx response is kept, not rejected", async () => {
+    const { client } = setup(200, { result: "CREATE_RECEIPT_RESULT_CODE_OK", receipt: { ...REF, kind: "RECEIPT_KIND_FUTURE" } });
+    const ref = await client.receipts.create(sale);
+    expect(ref.kind).toBe("RECEIPT_KIND_FUTURE");
   });
 
   it("create maps RECIPIENT_NOT_FOUND to a typed error", async () => {
