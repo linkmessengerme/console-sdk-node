@@ -51,7 +51,7 @@ export class ReceiptsService {
     if (req.phone && req.miniappSubject) {
       throw new ValidationError("set either phone or miniappSubject, not both");
     }
-    if (options.idempotencyKey === undefined && !req.externalId) {
+    if (!options.idempotencyKey?.trim() && !req.externalId) {
       throw new ValidationError(
         "receipts.create needs an idempotency key or an externalId: pass options.idempotencyKey or set externalId (the key is then derived from it)",
       );
@@ -116,7 +116,7 @@ export class ReceiptsService {
   private async write(
     path: string, body: unknown, okSuffix: string, options: ReceiptWriteOptions, defaultKey: string | undefined,
   ): Promise<ReceiptRef> {
-    const key = options.idempotencyKey === undefined ? defaultKey ?? "" : options.idempotencyKey.trim();
+    const key = options.idempotencyKey?.trim() || defaultKey || "";
     if (!key || key.length > MAX_KEY_LEN || !isValidIdempotencyKey(key)) {
       throw new ValidationError("idempotencyKey must be 1-128 characters of letters, digits, '_', '-' or ':'");
     }

@@ -91,6 +91,21 @@ describe("receipts", () => {
     expect(ok.requests[0]!.headers.get("Idempotency-Key")).toBe("k-1");
   });
 
+  it("a blank idempotencyKey counts as not given", async () => {
+    let s = setup(200, { result: "CREATE_RECEIPT_RESULT_CODE_OK", receipt: REF });
+    await s.client.receipts.create({ ...sale, externalId: "order-42" }, { idempotencyKey: "   " });
+    expect(s.requests[0]!.headers.get("Idempotency-Key")).toBe("ext-3bf8b157c4238eefe5ae4a66eca81c6b887d4dce");
+    const { externalId: _drop, ...noExt } = sale;
+    s = setup(200, {});
+    const err = await s.client.receipts.create(noExt, { idempotencyKey: "" }).catch((e) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(err.message).toContain("externalId");
+    expect(s.requests).toHaveLength(0);
+    s = setup(200, { result: "CANCEL_INVOICE_RESULT_CODE_OK", receipt: REF });
+    await s.client.receipts.cancelInvoice({ receiptId: RECEIPT_ID }, { idempotencyKey: " " });
+    expect(s.requests[0]!.headers.get("Idempotency-Key")).toBe(`cancel-${RECEIPT_ID}`);
+  });
+
   it("markInvoicePaid and cancelInvoice default to deterministic keys", async () => {
     let s = setup(200, { result: "MARK_INVOICE_PAID_RESULT_CODE_OK", receipt: REF });
     await s.client.receipts.markInvoicePaid({ receiptId: RECEIPT_ID });
