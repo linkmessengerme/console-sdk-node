@@ -171,6 +171,50 @@ See the [runnable own-backend example](examples/own-backend/README.md) for
 Swift/Kotlin nonce passing, challenge consumption, phone handling, and your own
 access/refresh token rotation and logout.
 
+## Online receipts
+
+Use `client.receipts`; it lazily requests **only `scope=receipts`** with its own token cache.
+
+```ts
+import { ReceiptKind, RecipientNotFoundError } from "@link-apps/console-sdk";
+
+try {
+  const ref = await client.receipts.create({
+    externalId: "order-1", kind: ReceiptKind.Sale,
+    phone: "+99365000000", // or miniappSubject: { appId, sub }
+    lines: [{ name: "Tea", qty: 2, unitPrice: "500", amount: "1000" }],
+  }, { idempotencyKey: "receipt-order-1" });
+} catch (err) {
+  if (err instanceof RecipientNotFoundError) { /* the recipient is not a Link user */ }
+}
+```
+
+`get(receiptId)` and `getByExternalId(externalId)` return the receipt including
+`deliveryStatus` and `deliveryError` (for example `PRICE_NOT_SET`). `markInvoicePaid` and
+`cancelInvoice` take exactly one of `receiptId` or `externalId`. Like payments, int64 amounts
+read from the API are decimal **strings** (`total: "9007199254740993"`); requests accept
+`string`, `bigint` or a safe-integer `number` (minor units). Responses never contain the
+recipient phone.
+
+`create`, `markInvoicePaid` and `cancelInvoice` always send an `Idempotency-Key` (1-128 letters,
+digits, `_`, `-`, `:`). A random key would silently issue a duplicate receipt on a retry, so
+`create` requires either `idempotencyKey` or `externalId`; with only `externalId` the key is
+derived: `ext-` + the first 40 hex characters of SHA-256(`externalId`) (`externalIdKey()`).
+With neither it throws `ValidationError` before any request. `markInvoicePaid` and `cancelInvoice`
+default to `paid-<receiptId>` / `cancel-<receiptId>`. The server stores the key for
+`create` for 24 hours (same key and body returns the stored result; a different body, or the same
+`externalId` under another key, is `ReceiptIdempotencyConflictError`); mark-paid and cancel are
+idempotent by state, so repeating them is safe. Persist the key with your order and reuse it
+after a timeout.
+
+Refusals extend `ReceiptResultError` (itself an `ApiError` with `result`, `code`, `statusCode`
+and the `receipt` when attached): `ReceiptIdempotencyConflictError`, `RecipientNotFoundError`,
+`RecipientLimitError`, `MerchantNotEnabledError`, `PhoneSendNotAllowedError`,
+`MiniappNotInProjectError`, `InvalidTotalsError`, `RefNotFoundError`,
+`RefundExceedsTotalError`, `SenderNotReadyError` (create) and `ReceiptNotFoundError`,
+`NotInvoiceError`, `InvoiceClosedError` (mark-paid, cancel). Transient 429/503 answers are
+retried with the same key; auth and transport errors use the usual SDK error classes.
+
 ## Mini Apps merchant payments
 
 Use `client.payments`; all request/response types and enums are exported from the

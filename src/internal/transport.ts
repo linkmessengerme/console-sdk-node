@@ -260,7 +260,7 @@ function decodeApiError(resp: Response, text: string): ApiError {
     }
   }
 
-  const init: ApiErrorInit = { statusCode: resp.status, code, message, details, requestId };
+  const init: ApiErrorInit = { statusCode: resp.status, code, message, details, requestId, body: text || undefined };
   switch (code) {
     case "INVALID_TOKEN":
     case "INSUFFICIENT_SCOPE":
