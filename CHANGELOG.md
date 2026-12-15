@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1 — 2026-12-15
+
+- Lowered the minimum supported Node.js version to 20. The SDK only needs global
+  `fetch` and Ed25519 in `node:crypto`; CI tests Node.js 20, 22 and 24. Builds and
+  local development still use Node.js 24 from `.nvmrc`. No API change.
+- Releases can be published to npm from GitHub Actions with npm trusted publishing,
+  after approval in the `npm` environment.
+- New examples: `token`, `otp-send` and `login-verify-id-token`. The README no
+  longer describes Mini Apps merchant payments; that API is unchanged.
+
 ## 0.4.0 — 2026-10-29
 
 - **Breaking:** raised the minimum supported Node.js version to 24.22.1 LTS

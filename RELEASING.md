@@ -19,10 +19,16 @@ npm pack --ignore-scripts
 4. Commit the reviewed changes on a release branch and publish them to `main`.
    The release workflow reruns checks, creates an annotated version tag and a
    GitHub release. Existing tags are never moved.
-5. Check that `npm whoami` reports `linkmessenger`, then publish the reviewed
-   tarball with `npm publish <tarball> --access public --tag latest`. Use a
-   temporary npm configuration or the normal login flow; never commit tokens.
-   If npm requests 2FA, complete its browser/passkey confirmation.
-6. Verify registry integrity and install from npm in a clean consumer project.
+5. Publish to npm. The `publish` job in the release workflow waits for approval
+   in the `npm` environment, then publishes with npm trusted publishing (OIDC,
+   no token). It skips a version that is already on npm. One-time setup: on
+   npmjs.com, add a trusted publisher for the package (GitHub Actions,
+   `linkmessengerme/console-sdk-node`, workflow `release.yml`, environment
+   `npm`), and in the repository settings give the `npm` environment a required
+   reviewer.
 
-The GitHub workflow releases source only. npm publication is a separate step.
+   Manual fallback: check that `npm whoami` reports `linkmessenger`, then publish
+   the reviewed tarball with `npm publish <tarball> --access public --tag latest`.
+   Use a temporary npm configuration or the normal login flow; never commit
+   tokens. If npm requests 2FA, complete its browser/passkey confirmation.
+6. Verify registry integrity and install from npm in a clean consumer project.

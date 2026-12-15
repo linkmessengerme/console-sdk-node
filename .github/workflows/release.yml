@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node: ["24.22.1", "24.x"]
+        node: ["20.x", "22.x", "24.x"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,3 +44,36 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/release.sh "$(node -p 'require("./package.json").version')"
+  publish:
+    # npm trusted publishing: no token in the repository. The `npm` environment
+    # requires approval, and the package's trusted publisher on npmjs.com must
+    # name this repository, release.yml and the `npm` environment.
+    if: github.ref == 'refs/heads/main'
+    needs: release
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+      - name: Skip a version that is already published
+        id: published
+        run: |
+          name=$(node -p 'require("./package.json").name')
+          version=$(node -p 'require("./package.json").version')
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.published.outputs.already != 'true'
+        run: npm install -g npm@^11.5.1
+      - if: steps.published.outputs.already != 'true'
+        run: npm ci --ignore-scripts
+      - if: steps.published.outputs.already != 'true'
+        run: npm run build
+      - if: steps.published.outputs.already != 'true'
+        run: npm publish --access public
