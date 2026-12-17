@@ -16,12 +16,14 @@ import {
 } from "./options";
 import { OtpService } from "./otp/service";
 import { PaymentsService } from "./payments/service";
+import { ReceiptsService } from "./receipts/service";
 import { UserInfoTransport } from "./internal/userinfo";
 import { LoginService, MiniAppsService } from "./userinfo/service";
 
 // Each service has its own scope and token cache. UserInfo uses user tokens.
 const SCOPE_OTP = "otp";
 const SCOPE_PAYMENTS = "payments";
+const SCOPE_RECEIPTS = "receipts";
 
 export interface ClientConfig extends ClientOptions {
   /** OAuth client id from your key-file, e.g. `lk_client_xxxxxxxx`. */
@@ -53,6 +55,8 @@ export class ConsoleClient {
   readonly login: LoginService;
   readonly miniApps: MiniAppsService;
   readonly payments: PaymentsService;
+  /** Online receipts (`receipts` scope). */
+  readonly receipts: ReceiptsService;
 
   constructor(config: ClientConfig) {
     const baseUrl = normalizeBaseUrl(config.baseUrl);
@@ -67,6 +71,7 @@ export class ConsoleClient {
     if (config.issuer) creds.issuer = config.issuer.trim();
     this.otp = new OtpService(buildTransport(creds, config, SCOPE_OTP));
     this.payments = new PaymentsService(buildTransport(creds, config, SCOPE_PAYMENTS));
+    this.receipts = new ReceiptsService(buildTransport(creds, config, SCOPE_RECEIPTS));
     const users = new UserInfoTransport({
       baseUrl, fetchImpl: config.fetch ?? globalThis.fetch,
       timeoutMs: config.timeoutMs && config.timeoutMs > 0 ? config.timeoutMs : DEFAULT_TIMEOUT_MS,
