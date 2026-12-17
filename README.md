@@ -9,8 +9,8 @@ Send OTP codes and read authorized Login/Mini Apps user data.
 - Login/Mini Apps UserInfo with a per-call user access token.
 - Typed errors you can branch on.
 
-> Requires **Node.js ≥ 24.22.1**. For local development, run `nvm install` and
-> `nvm use` in this repository to select the version in `.nvmrc`.
+> Requires **Node.js ≥ 20**; CI tests Node.js 20, 22 and 24. For local development,
+> run `nvm install` and `nvm use` in this repository to select the version in `.nvmrc`.
 
 ## Install
 
@@ -169,6 +169,65 @@ read currently authorized profile/phone. No app private key is required.
 See the [runnable own-backend example](examples/own-backend/README.md) for
 Swift/Kotlin nonce passing, challenge consumption, phone handling, and your own
 access/refresh token rotation and logout.
+
+## Online receipts
+
+**Beta.** Receipts work once Link enables them for your project; until then every call is
+refused with `MerchantNotEnabledError`. Test credentials issue test receipts, which have no public check page.
+Sending by phone needs a separate permission (`PhoneSendNotAllowedError`); a receipt sent by phone waits in
+`awaiting_consent` until the buyer allows receipts from you. Delivery is asynchronous:
+the delivery status goes through `pending`, `awaiting_consent`, `queued`, `sent`, `delivered`,
+`read` or `failed`.
+
+Use `client.receipts`; it lazily requests **only `scope=receipts`** with its own token cache.
+
+```ts
+import { ReceiptKind, RecipientNotFoundError } from "@link-apps/console-sdk";
+
+try {
+  const ref = await client.receipts.create({
+    externalId: "order-42", kind: ReceiptKind.Sale,
+    phone: "+15555550100", // or miniappSubject: { appId, sub }
+    currency: "USD", locale: "en-US",
+    lines: [{ name: "Green tea", qty: 2, unitPrice: 450, amount: 900 }],
+  });
+} catch (err) {
+  if (err instanceof RecipientNotFoundError) { /* the recipient is not a Link user */ }
+}
+```
+
+`get(receiptId)` and `getByExternalId(externalId)` return the receipt including
+`deliveryStatus` and `deliveryError` (for example `PRICE_NOT_SET`). `markInvoicePaid` and
+`cancelInvoice` take exactly one of `receiptId` or `externalId`. Like payments, int64 amounts
+read from the API are decimal **strings** (`total: "9007199254740993"`); requests accept
+`string`, `bigint` or a safe-integer `number` (minor units). `currency` (ISO 4217, upper case)
+and `locale` (a BCP 47 tag such as `en-US`) are required; without them `create` throws
+`ValidationError` before any request. Responses never contain the recipient phone.
+
+`create`, `markInvoicePaid` and `cancelInvoice` always send an `Idempotency-Key` (1-128 letters,
+digits, `_`, `-`, `:`). A random key would silently issue a duplicate receipt on a retry, so
+`create` requires either `idempotencyKey` or `externalId`; with only `externalId` the key is
+derived: `ext-` + the first 40 hex characters of SHA-256(`externalId`) (`externalIdKey()`).
+With neither it throws `ValidationError` before any request. `markInvoicePaid` and `cancelInvoice`
+default to `paid-<receiptId>` / `cancel-<receiptId>`. The server stores the key for
+`create` for 24 hours (same key and body returns the stored result; a different body, or the same
+`externalId` under another key, is `ReceiptIdempotencyConflictError`); mark-paid and cancel are
+idempotent by state, so repeating them is safe. Persist the key with your order and reuse it
+after a timeout.
+
+Refusals extend `ReceiptResultError` (itself an `ApiError` with `result`, `code`, `statusCode`
+and the `receipt` when attached): `ReceiptIdempotencyConflictError`, `RecipientNotFoundError`,
+`RecipientLimitError`, `MerchantNotEnabledError`, `PhoneSendNotAllowedError`,
+`MiniappNotInProjectError`, `InvalidTotalsError`, `RefNotFoundError`,
+`RefundExceedsTotalError`, `SenderNotReadyError` (create) and `ReceiptNotFoundError`,
+`NotInvoiceError`, `InvoiceClosedError` (mark-paid, cancel). A refusal is final and is never
+retried, even with HTTP 429 or 503 (`RecipientLimitError`, `SenderNotReadyError`): try again
+later with the same key. Gateway errors without a result code (408, 429, 5xx) are retried with
+the same key. An `ApiError` with HTTP 409 and no result code means the receipt cannot be changed
+any more (its refund limit is reached). Auth and transport errors use the usual SDK error
+classes. See [examples/receipts-create-sale](examples/receipts-create-sale/index.ts),
+[examples/receipts-refund](examples/receipts-refund/index.ts) and
+[examples/receipts-invoice](examples/receipts-invoice/index.ts).
 
 ## Idempotency & retries
 

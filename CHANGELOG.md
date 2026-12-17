@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.5.0 — 2026-12-18
+
+- Added online receipts: `client.receipts` with `create`, `get`, `getByExternalId`,
+  `markInvoicePaid` and `cancelInvoice`, using a separate lazily minted `receipts` token.
+- `receipts.create` needs an `idempotencyKey` option or an `externalId`; with only `externalId`
+  the key is `ext-` + first 40 hex of SHA-256(external id) (`externalIdKey`), so a retry never
+  creates a duplicate receipt. Neither given is a local `ValidationError`. Mark-paid and cancel
+  default to `paid-<id>` / `cancel-<id>`.
+- Domain refusals are typed `ReceiptResultError` subclasses (for example
+  `RecipientNotFoundError`, `InvoiceClosedError`) with the wire `result` and the receipt.
+- `ApiError.body` keeps the raw response body of non-2xx answers.
+- Receipts are in beta: they work once Link enables them for your project.
+- `receipts.create` requires `currency` (ISO 4217, upper case) and `locale` (BCP 47, for example `en-US`)
+  and throws `ValidationError` without them, before any request.
+- A business refusal (a response with a `result` code) is final and is no longer retried, even
+  with HTTP 429 or 503; gateway errors without a result code are still retried with the same key.
+- Examples `receipts-create-sale`, `receipts-refund` and `receipts-invoice`.
+- Lowered the minimum supported Node.js version to 20. The SDK only needs global `fetch` and
+  Ed25519 in `node:crypto`; CI tests Node.js 20, 22 and 24. Builds and local development still
+  use Node.js 24 from `.nvmrc`.
+- New examples in a shared layout: `token`, `otp-send` and `login-verify-id-token`. The README
+  no longer describes Mini Apps merchant payments; that API is unchanged.
+
 ## 0.4.0 — 2026-10-29
 
 - **Breaking:** raised the minimum supported Node.js version to 24.22.1 LTS

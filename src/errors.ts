@@ -44,6 +44,7 @@ export interface ApiErrorInit {
   message: string;
   details?: Record<string, unknown>;
   requestId?: string;
+  body?: string;
 }
 
 /** The gateway returned a non-2xx HTTP status. */
@@ -53,6 +54,8 @@ export class ApiError extends LinkError {
   readonly details?: Record<string, unknown>;
   /** X-Request-Id response header, or the ProtoJSON error's request_id. */
   readonly requestId?: string;
+  /** Raw response body (at most 1 MiB), for domain refusals that carry a `result` code. */
+  readonly body?: string;
 
   constructor(init: ApiErrorInit) {
     super(formatApiMessage(init));
@@ -60,6 +63,7 @@ export class ApiError extends LinkError {
     this.code = init.code;
     this.details = init.details;
     this.requestId = init.requestId;
+    this.body = init.body;
   }
 }
 

@@ -203,6 +203,7 @@ export class HttpTransport {
 function isRetryable(err: unknown): boolean {
   if (err instanceof ConnectionError) return true;
   if (err instanceof ApiError) {
+    if (isDomainResult(err)) return false;
     switch (err.statusCode) {
       case 408:
       case 429:
@@ -221,6 +222,20 @@ function isRetryable(err: unknown): boolean {
     }
   }
   return false;
+}
+
+/**
+ * A business refusal: a body with a `result` code (for example a receipt recipient limit)
+ * and no error code. The same request gets the same answer, so it is final and never retried.
+ */
+function isDomainResult(err: ApiError): boolean {
+  if (err.code || !err.body) return false;
+  try {
+    const wire = JSON.parse(err.body) as { result?: unknown };
+    return typeof wire?.result === "string" && wire.result !== "";
+  } catch {
+    return false;
+  }
 }
 
 interface ErrorEnvelope {
@@ -260,7 +275,7 @@ function decodeApiError(resp: Response, text: string): ApiError {
     }
   }
 
-  const init: ApiErrorInit = { statusCode: resp.status, code, message, details, requestId };
+  const init: ApiErrorInit = { statusCode: resp.status, code, message, details, requestId, body: text || undefined };
   switch (code) {
     case "INVALID_TOKEN":
     case "INSUFFICIENT_SCOPE":
