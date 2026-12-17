@@ -118,7 +118,7 @@ function buildTransport(creds: Credentials, options: ClientOptions, scope: strin
   const fetchImpl = options.fetch ?? globalThis.fetch;
   if (typeof fetchImpl !== "function") {
     throw new ConfigError(
-      "global fetch is unavailable — pass options.fetch or run on Node >= 24.22.1",
+      "global fetch is unavailable — pass options.fetch or run on Node >= 20",
     );
   }
   const timeoutMs =

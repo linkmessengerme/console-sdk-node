@@ -9,8 +9,8 @@ Send OTP codes and read authorized Login/Mini Apps user data.
 - Login/Mini Apps UserInfo with a per-call user access token.
 - Typed errors you can branch on.
 
-> Requires **Node.js ≥ 24.22.1**. For local development, run `nvm install` and
-> `nvm use` in this repository to select the version in `.nvmrc`.
+> Requires **Node.js ≥ 20**; CI tests Node.js 20, 22 and 24. For local development,
+> run `nvm install` and `nvm use` in this repository to select the version in `.nvmrc`.
 
 ## Install
 

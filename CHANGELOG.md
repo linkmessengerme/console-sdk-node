@@ -17,6 +17,11 @@
 - A business refusal (a response with a `result` code) is final and is no longer retried, even
   with HTTP 429 or 503; gateway errors without a result code are still retried with the same key.
 - Examples `receipts-create-sale`, `receipts-refund` and `receipts-invoice`.
+- Lowered the minimum supported Node.js version to 20. The SDK only needs global `fetch` and
+  Ed25519 in `node:crypto`; CI tests Node.js 20, 22 and 24. Builds and local development still
+  use Node.js 24 from `.nvmrc`.
+- New examples in a shared layout: `token`, `otp-send` and `login-verify-id-token`. The README
+  no longer describes Mini Apps merchant payments; that API is unchanged.
 
 ## 0.4.0 — 2026-10-29
 
